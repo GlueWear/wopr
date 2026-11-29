@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#151816"><title>WOPR</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#151816"><title>WOPR</title>
 <style>
 :root{color-scheme:dark;
  --cond:'DIN Condensed','Bahnschrift Condensed','Roboto Condensed','Arial Narrow','Helvetica Neue',Arial,sans-serif;
@@ -233,6 +233,31 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffc46b;outline-offse
  .dataplate{flex-basis:100%}
 }
 @media(max-width:370px){.clocks{gap:6px}.lcd-digit{width:10px;height:18px}#dueClock .lcd-digit{width:8px;height:15px}.ledbox .sub{font-size:7px;letter-spacing:.4px}.counters{gap:6px}.softlabels{font-size:9px;letter-spacing:0}.keypanel .keys{grid-auto-rows:52px}}
+.chassis{-webkit-user-select:none;user-select:none}.log,.prompt input{-webkit-user-select:text;user-select:text}
+button{-webkit-touch-callout:none}
+@media(max-width:620px){
+ body{padding:0;min-height:100dvh}.rack{padding:0}
+ .chassis{min-height:100dvh;display:flex;flex-direction:column;border-radius:0;padding:max(10px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+ .wear{border-radius:0}.thumb{display:none}
+ .top{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;margin:0 2px 10px;align-items:center}
+ .nameplate{padding:6px 10px}.nameplate h1{font-size:24px;letter-spacing:4px}.nameplate p{font-size:6.5px;letter-spacing:1px;margin-top:4px}.nameplate .screw{display:none}
+ .clocks{flex-direction:row;justify-content:flex-end;gap:8px}.ledbox{gap:3px}.ledbox>label{font-size:7.5px;letter-spacing:1px}
+ .ledbox .lcd-digit{width:10px;height:17px}.ledbox .lcd{padding:3px 5px;gap:2px}.ledbox .lcd-colon{height:14px;width:4px}
+ #dueClock .lcd-digit{width:9px;height:16px}.ledbox .sub{font-size:6.5px;letter-spacing:.5px}
+ .anns{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.ann{height:22px;min-width:0;border-width:2px}.ann b{font-size:8px;letter-spacing:.8px}
+ .deck{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
+ .crtmod{flex:1;display:flex;flex-direction:column;padding:8px 8px 10px;min-height:0}
+ .tube{flex:1;height:auto;min-height:250px;border-radius:16px/20px;display:flex;flex-direction:column}.raster{flex:1;height:auto;min-height:0;font-size:13px;padding-top:12px}
+ .softkeys{margin-top:16px}.soft{height:34px}
+ .keypanel{flex:none;padding:10px;gap:8px}.keypanel .legend{display:none}.keyfoot{display:none}
+ .dialrow .lcd{min-height:40px;padding:5px 9px}.dialrow .lcd .lcd-digit{width:15px;height:25px}
+ .lockcol{grid-auto-flow:column;gap:6px}.lockcol .ann,.lockcol .ann.small{height:28px;min-width:64px}.lockcol .ann b,.lockcol .ann.small b{font-size:8px}
+ .keypanel .keys{grid-auto-rows:46px;gap:7px;padding:8px}.key{font-size:26px;min-height:0}.key.word{font-size:13px}
+ .chassis[data-dial=off] .keypanel{display:none}
+ .bottom{margin:10px 2px 0;gap:10px;flex-wrap:nowrap;align-items:center}.dataplate{display:none}
+ .counters{gap:6px}.counter>label,.deadline>label{font-size:7px;letter-spacing:.6px}.counter .lcd .lcd-digit,.deadline .lcd .lcd-digit{width:9px;height:16px}.counter .lcd,.deadline .lcd{padding:3px 5px}
+ .deadline .when{display:none}.switchunit{margin-left:auto}.toggle{width:40px;height:60px}.switchunit .silk{display:none}
+}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style></head><body>
 <main class="rack" id="rack">
@@ -328,7 +353,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffc46b;outline-offse
     </button>
     <span class="silk">SOUND</span>
    </div>
-   <div class="dataplate" id="plate">WOPR TYPE 03 · COVERT NETWORK CONTROL<br>4–20 AGENTS · REV 0.4.0 · SER. 004</div>
+   <div class="dataplate" id="plate">WOPR TYPE 03 · COVERT NETWORK CONTROL<br>4–20 AGENTS · REV 0.4.1 · SER. 004</div>
   </footer>
  </div>
 </main>
@@ -350,7 +375,7 @@ const T={alive:'ACTIVE',dead:'BURNED',aliveN:'ACTIVE',deadN:'BURNED',back:'REACT
 
 const S={ready:false,our:null,me:'',rooms:{},practice:null,invites:[],error:null,linked:false};
 const UI={host:null,practice:false,dial:'',pending:null,withdrawing:false,adTimer:0,key:null,tool:false,started:false,published:false,
- confirm:null,seenInv:new Set,invQuiet:true,warned:'',rosterReady:false,holdLife:null,picking:false,entry:null,ending:false,finding:null};
+ confirm:null,seenInv:new Set,invQuiet:true,warned:'',rosterReady:false,holdLife:null,picking:false,entry:null,ending:false,finding:null,peek:0};
 const room=()=>UI.practice?{host:S.our,open:false,roster:[],names:{},points:{},game:S.practice,chat:null,test:true}:S.rooms[UI.host];
 const game=()=>room()?.game,live=g=>!!g&&!g.end,seat=(g,n)=>g?.seats?.find(s=>s.n===n),self=g=>seat(g,g?.you);
 const scope=()=>UI.practice?'test:'+S.our:'room:'+UI.host;
@@ -404,12 +429,13 @@ function horn(f,d,v,at=0){if(!audible())return;try{const t=AC.currentTime+at,o=A
 const DTMF={1:[697,1209],2:[697,1336],3:[697,1477],4:[770,1209],5:[770,1336],6:[770,1477],7:[852,1209],8:[852,1336],9:[852,1477],'*':[941,1209],0:[941,1336],'#':[941,1477]};
 function dtmf(k,d=.14,v=.055,at=0){const p=DTMF[k];if(!p)return;tone(p[0],d,'sine',v,at,null,.004);tone(p[1],d,'sine',v*.85,at,null,.004)}
 const clunk=(at=0,v=1)=>{noise(.09,140,.8,.9*v,at,.022,'lowpass');noise(.02,1800,1,.18*v,at,.004);tone(52,.2,'sine',.32*v,at)};
+const buzz=p=>{if(soundOn)try{navigator.vibrate?.(p)}catch{}};
 const SFX={
- key(k){dtmf(k);noise(.012,2400,1,.05,0,.002)},
+ key(k){dtmf(k);noise(.012,2400,1,.05,0,.002);buzz(8)},
  dead(){tone(120,.12,'triangle',.06)},
  soft(){noise(.02,1400,.9,.16,0,.004);tone(160,.05,'sine',.07)},
  enter(){dtmf('#',.12,.05);clunk(.01,1)},
- lock(){clunk(0,.8);clunk(.13,1.1);tone(330,.35,'sine',.05,.24);tone(495,.35,'sine',.03,.24)},
+ lock(){buzz([25,45,25]);clunk(0,.8);clunk(.13,1.1);tone(330,.35,'sine',.05,.24);tone(495,.35,'sine',.03,.24)},
  release(){clunk(0,.9);tone(392,.16,'sine',.045,.08,294)},
  tick(){noise(.01,1700,1.1,.05,0,.0024)},
  line(){noise(.03,380,.9,.09,0,.01)},
@@ -422,7 +448,7 @@ const SFX={
  pulse(k){dtmf(k,.06,.035)},
  send(){tone(660,.06,'sine',.03);tone(880,.08,'sine',.025,.06)},
  rumble(){noise(1.2,90,.7,1,0,.32,'lowpass');tone(41,1,'sine',.35,0,30)},
- alarm(){for(let i=0;i<3;i++)horn(370,.42,.07,i*.52)},
+ alarm(){buzz([400,120,400,120,400]);for(let i=0;i<3;i++)horn(370,.42,.07,i*.52)},
  powerdown(){tone(900,.6,'sine',.05,0,30)},
  powerup(){tone(45,.7,'sine',.05,0,140);noise(.05,2000,.8,.15,.68,.01)},
  win(){tone(196,1.1,'sine',.06);tone(294,1.1,'sine',.04,.05);tone(392,1.4,'sine',.035,.4)}
@@ -688,7 +714,7 @@ async function command(raw){
  const flat=t.slice(1).replace(/\s+/g,'').toUpperCase();
  if(flat!=='CHAT')sys('> '+t.toUpperCase(),'dim',{quiet:true});
  if(LENGTHS[flat])return startWith(LENGTHS[flat]);
- const [c0,...rest]=t.slice(1).split(/\s+/),c=(c0||'').toUpperCase(),arg=rest.join(' ').trim();
+ const [c0,...rest]=t.slice(1).split(/\s+/),whole=['NEWOP','ENDOP','ENDNOW'].includes(flat),c=whole?flat:(c0||'').toUpperCase(),arg=whole?'':rest.join(' ').trim();
  const g=game(),own=!UI.practice&&UI.host===S.our;
  switch(c){
   case'HELP':case'?':print($('raster').clientWidth<520?HELP.flatMap(([a,b])=>[[[a,'hi']],[['  '+b,'dim']]]):HELP.map(([a,b])=>[[a.padEnd(20),'hi'],[b,'dim']]),{fast:true});return;
@@ -835,7 +861,7 @@ function render(){
  if(UI.ending&&!(!UI.practice&&UI.host===S.our&&live(game())))UI.ending=false;
  ingest();ingestInvites();
  const r=room(),g=game(),me=self(g),act=live(g),dead=!!me&&!me.alive,life=UI.holdLife||(me&&(act||g?.end)?(dead?'dead':'alive'):'none');
- $('chassis').dataset.life=life;
+ $('chassis').dataset.life=life;$('chassis').dataset.dial=act&&me?'on':'off';
  lamp('annAlive',life==='alive'&&act);lamp('annDead',life==='dead');lamp('annLink',S.linked,!S.linked&&S.ready);lamp('annInvite',S.invites.length,S.invites.length);
  lamp('annLock',act&&g.mine!=null&&!UI.withdrawing);lamp('annTx',UI.pending!=null||UI.withdrawing,UI.pending!=null||UI.withdrawing);
  $('keys').classList.toggle('dead',!!whyNot());
@@ -852,12 +878,12 @@ function clock(now,tz){return new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:
 const yours=ms=>new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(ms));
 const zparts=ms=>{const d=new Date(ms);return{dd:pad(d.getUTCDate()),mo:pad(d.getUTCMonth()+1),hh:pad(d.getUTCHours()),mi:pad(d.getUTCMinutes())}};
 function tickClocks(){
- const now=new Date(),g=game();setLCD('utcClock',clock(now,'UTC'));
+ const now=new Date(),g=game(),peek=Date.now()-UI.peek<5000;setLCD('utcClock',clock(now,'UTC'));
  $('utcDate').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(now).toUpperCase().replace(',','');
- $('utcBox').title='Your time: '+yours(now);
+ $('utcBox').title='Your time: '+yours(now);if(peek)$('utcDate').textContent='YOU: '+new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(now).toUpperCase();
  if(UI.practice){setLCD('dueClock','-- -- --:--');$('dueSub').textContent=T.train+' · NO CLOCK · NEXT CLOSES THE ROUND';$('dueBox').removeAttribute('title');
   setLCD('deadline','--:--');$('dlLabel').textContent=T.train;$('dlWhen').textContent='PRESS NEXT TO CLOSE THE ROUND';return}
- if(live(g)&&g.due){const z=zparts(timeMs(g.due));setLCD('dueClock',z.dd+' '+z.mo+' '+z.hh+':'+z.mi);$('dueSub').textContent='DAY  MONTH  TIME · '+T.round+' '+g.round;$('dueBox').title='Due in your time: '+yours(timeMs(g.due))}
+ if(live(g)&&g.due){const z=zparts(timeMs(g.due));setLCD('dueClock',z.dd+' '+z.mo+' '+z.hh+':'+z.mi);$('dueSub').textContent=peek?'YOU: '+yours(timeMs(g.due)).toUpperCase():'DAY  MONTH  TIME · '+T.round+' '+g.round;$('dueBox').title='Due in your time: '+yours(timeMs(g.due))}
  else{setLCD('dueClock','-- -- --:--');$('dueSub').textContent='NO ROUND OPEN';$('dueBox').removeAttribute('title')}
  $('dlLabel').textContent=live(g)&&g.phase==='final'?'FINAL ROUND CLOSES IN':'TIME LEFT TO VOTE';
  if(!live(g)||!g.due){setLCD('deadline','--:--');$('dlWhen').textContent='NO '+T.game+' RUNNING';return}
@@ -916,6 +942,9 @@ $('promptForm').addEventListener('submit',e=>{e.preventDefault();unlock();const 
  p.value='';p.blur();command(v)});
 $('scroll').addEventListener('scroll',()=>{const s=$('scroll');PR.stick=s.scrollHeight-s.scrollTop-s.clientHeight<28;$('more').hidden=PR.stick});
 $('more').onclick=()=>{PR.stick=true;follow()};
+for(const id of['utcBox','dueBox'])$(id).addEventListener('click',()=>{UI.peek=Date.now();tickClocks()});
+const keepPrompt=()=>{if(document.activeElement===$('prompt'))setTimeout(()=>$('promptForm').scrollIntoView({block:'nearest'}),250)};
+$('prompt').addEventListener('focus',keepPrompt);window.visualViewport?.addEventListener('resize',keepPrompt);
 $('sound').onclick=()=>{unlock();if(soundOn)SFX.snap();soundOn=!soundOn;save('wopr-sound',soundOn?'on':'off');if(soundOn){unlock();setTimeout(()=>SFX.snap(),30)}render()};
 addEventListener('keydown',e=>{
  if(UI.tool||e.ctrlKey||e.metaKey||e.altKey)return;

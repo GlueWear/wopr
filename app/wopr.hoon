@@ -117,9 +117,128 @@
   =/  text=@t
     ?:  =('' name)  ' invited you into a WOPR network. Open WOPR to join.'
     (rap 3 ~[' (' name ') invited you into a WOPR network. Open WOPR to join.'])
-  =/  yarn=hark-yarn
-    [%new-yarn & & [~ ~ q.byk.bowl /invite/(scot %p host)] ~[[%ship host] text] /apps/wopr ~]
+  (hark bowl /invite/(scot %p host) ~[[%ship host] text])
+::
+::  Landscape notifications: what happened while the console was closed.
+::  Each ship tells only itself, from the room views it is sent.
+++  hark
+  |=  [=bowl:gall ted=path con=(list hark-content)]
+  ^-  card
+  =/  yarn=hark-yarn  [%new-yarn & & [~ ~ q.byk.bowl ted] con /apps/wopr ~]
   [%pass /hark %agent [our.bowl %hark] %poke %hark-action-1 !>(yarn)]
+::  reading the views we send (json) back
+++  jx-map  |=(j=json ^-((map @t json) ?:(?=([%o *] j) p.j ~)))
+++  jx-get  |=([j=json k=@t] ^-(json (~(gut by (jx-map j)) k ~)))
+++  jx-num  |=(j=json ^-((unit @ud) ?.(?=([%n *] j) ~ (rush p.j dem))))
+++  jx-list  |=(j=json ^-((list json) ?.(?=([%a *] j) ~ p.j)))
+++  jx-text  |=(j=json ^-(@t ?.(?=([%s *] j) '' p.j)))
+++  num-text  |=(n=(unit @ud) ^-(@t ?~(n '?' (crip (a-co:co u.n)))))
+++  two  |=(n=@ud ^-(@t ?:((lth n 10) (cat 3 '0' (crip (a-co:co n))) (crip (a-co:co n)))))
+::  "30 NOV 18:26Z" from unix milliseconds
+++  zulu-text
+  |=  ms=@ud
+  ^-  @t
+  =/  y  (yore (from-unix-ms:chrono:userlib ms))
+  =/  mon=@t
+    (snag (dec m.y) `(list @t)`~['JAN' 'FEB' 'MAR' 'APR' 'MAY' 'JUN' 'JUL' 'AUG' 'SEP' 'OCT' 'NOV' 'DEC'])
+  (rap 3 ~[(crip (a-co:co d.t.y)) ' ' mon ' ' (two h.t.y) ':' (two m.t.y) 'Z'])
+++  seat-ship
+  |=  [g=json n=@ud]
+  ^-  (unit @p)
+  =/  ss=(list json)  (jx-list (jx-get g 'seats'))
+  |-  ^-  (unit @p)
+  ?~  ss  ~
+  ?:  =(`n (jx-num (jx-get i.ss 'n')))  (slaw %p (jx-text (jx-get i.ss 'ship')))
+  $(ss t.ss)
+::  compare the last view of a room with the new one, for our own seat
+++  alerts
+  |=  [=bowl:gall host=@p old=(unit json) new=json]
+  ^-  (list card)
+  =/  gn=json  (jx-get new 'game')
+  ?.  ?=([%o *] gn)  ~
+  =/  you=(unit @ud)  (jx-num (jx-get gn 'you'))
+  ?~  you  ~
+  =/  go=json  ?~(old ~ (jx-get u.old 'game'))
+  =/  own=?  =(host our.bowl)
+  =/  ted=path  /op/(scot %p host)
+  =/  id=(unit @ud)  (jx-num (jx-get gn 'id'))
+  =/  same=?  ?&(?=([%o *] go) =(id (jx-num (jx-get go 'id'))))
+  =/  logs-n=(list json)  (jx-list (jx-get gn 'logs'))
+  =/  logs-o=(list json)  ?.(same ~ (jx-list (jx-get go 'logs')))
+  =/  ended=?  ?&(same =(~ (jx-get go 'end')) !=(~ (jx-get gn 'end')))
+  =/  out=(list card)
+    ?:  ended  (end-alerts bowl ted host own gn u.you)
+    ?:  ?&(same (gth (lent logs-n) (lent logs-o)) ?=(^ logs-n))
+      (round-alerts bowl ted gn i.logs-n u.you)
+    ?:  ?&(!same !own =(~ logs-n) =(~ (jx-get gn 'end')))
+      :~  %+  hark  bowl  :-  ted
+          :~  [%ship host]
+              (rap 3 ~[' started WOPR operation ' (num-text id) '. Round 1 closes ' (due-text gn) '.'])
+      ==  ==
+    ~
+  ::  an hour before a new round closes, check that we voted
+  ?.  =(~ (jx-get gn 'end'))  out
+  ?:  ?&(same =((jx-num (jx-get gn 'round')) (jx-num (jx-get go 'round'))))  out
+  (weld out (remind-timer bowl host gn))
+++  due-text
+  |=  g=json
+  ^-  @t
+  =/  due=(unit @ud)  (jx-num (jx-get g 'due'))
+  ?~(due 'when the host advances it' (zulu-text u.due))
+++  round-alerts
+  |=  [=bowl:gall ted=path g=json l=json you=@ud]
+  ^-  (list card)
+  =/  r=@t  (num-text (jx-num (jx-get l 'round')))
+  =/  killed=(unit @ud)  (jx-num (jx-get l 'killed'))
+  =/  back=(list @ud)  (murn (jx-list (jx-get l 'back')) jx-num)
+  ?:  =(killed `you)
+    ~[(hark bowl ted ~[[%emph 'You were burned'] (rap 3 ~[' in round ' r '. Call the next burn to come back.'])])]
+  ?^  (find ~[you] back)
+    ~[(hark bowl ted ~[[%emph 'You were reactivated'] (rap 3 ~[' in round ' r '. You are active again.'])])]
+  ?~  killed
+    ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: nobody was burned.'])])]
+  =/  who=(unit @p)  (seat-ship g u.killed)
+  ?~  who  ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: an agent was burned.'])])]
+  ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: ']) [%ship u.who] ' was burned.'])]
+++  end-alerts
+  |=  [=bowl:gall ted=path host=@p own=? g=json you=@ud]
+  ^-  (list card)
+  =/  e=json  (jx-get g 'end')
+  =/  id=@t  (num-text (jx-num (jx-get g 'id')))
+  ?.  =('win' (jx-text (jx-get e 'how')))
+    ?:  own  ~
+    ~[(hark bowl ted ~[(rap 3 ~['WOPR operation ' id ' was ended by ']) [%ship host] '.'])]
+  =/  w=(unit @ud)  (jx-num (jx-get e 'who'))
+  ?:  =(w `you)
+    ~[(hark bowl ted ~[[%emph 'You are the last agent standing.'] (rap 3 ~[' WOPR operation ' id ' is over.'])])]
+  =/  who=(unit @p)  ?~(w ~ (seat-ship g u.w))
+  ?~  who  ~[(hark bowl ted ~[(rap 3 ~['WOPR operation ' id ' is over.'])])]
+  ~[(hark bowl ted ~[(rap 3 ~['WOPR operation ' id ' is over: ']) [%ship u.who] ' is the last agent standing.'])]
+++  remind-timer
+  |=  [=bowl:gall host=@p g=json]
+  ^-  (list card)
+  =/  due=(unit @ud)  (jx-num (jx-get g 'due'))
+  =/  id=(unit @ud)  (jx-num (jx-get g 'id'))
+  =/  round=(unit @ud)  (jx-num (jx-get g 'round'))
+  ?~  due  ~
+  ?~  id  ~
+  ?~  round  ~
+  =/  at=@da  (sub (from-unix-ms:chrono:userlib u.due) ~h1)
+  ?:  (lte at now.bowl)  ~
+  ~[[%pass /remind/(scot %p host)/(scot %ud u.id)/(scot %ud u.round) %arvo %b %wait at]]
+::  for our own room: the same, from the room before and after
+++  own-alerts
+  |=  [=bowl:gall old=room new=room]
+  ^-  (list card)
+  (alerts bowl our.bowl `(room-json our.bowl old our.bowl) (room-json our.bowl new our.bowl))
+::  the host hears who joins, and when four are in
+++  join-alerts
+  |=  [=bowl:gall who=@p n=@ud]
+  ^-  (list card)
+  =/  joined=card
+    (hark bowl /room ~[[%ship who] (rap 3 ~[' joined your WOPR room (' (num-text `n) ' in).'])])
+  ?.  =(4 n)  ~[joined]
+  ~[joined (hark bowl /room ~['Four agents are in your WOPR room. Press START when you are ready.'])]
 ::
 ++  max-chat  100                        ::  board lines kept
 ++  max-say  600                         ::  bytes; the page keeps lines shorter
@@ -153,7 +272,7 @@
 ::  No camera or microphone APIs are used.
 ++  manifest
   ^-  @t
-  '{"noltbookVersion":"365K","version":"0.4.0","title":"WOPR","summary":"Covert network control. Vote to burn; burned agents call the next burn. Play with ships or train against dummy agents.","permissions":["media"],"launch":{"href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true},"artifact":{"label":"WOPR","href":"/apps/wopr","width":1000,"height":800,"media":true},"actions":[{"id":"open","kind":"open","label":"Open WOPR","description":"Open a war room or train against dummy agents.","href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true}]}'
+  '{"noltbookVersion":"365K","version":"0.4.1","title":"WOPR","summary":"Covert network control. Vote to burn; burned agents call the next burn. Play with ships or train against dummy agents.","permissions":["media"],"launch":{"href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true},"artifact":{"label":"WOPR","href":"/apps/wopr","width":1000,"height":800,"media":true},"actions":[{"id":"open","kind":"open","label":"Open WOPR","description":"Open a war room or train against dummy agents.","href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true}]}'
 ++  practice-view
   |=  g=game
   ^-  json
@@ -447,8 +566,9 @@
       =/  people=(list [@p @t])
         (turn roster.room |=(p=@p [p (~(gut by names.room) p '')]))
       =/  g  (setup:wg +(count.room) people clock.act now.bowl)
+      =/  before  room
       =.  room  room(open %.n, count +(count.room), game `g, invited ~)
-      [(weld (tick-card g) (publish bowl room)) this]
+      [:(weld (tick-card g) (publish bowl room) (own-alerts bowl before room)) this]
         %practice
       ?:  |((lth bots.act 3) (gth bots.act 19))
         [~[(note our.bowl 'choose 3 to 19 bots')] this]
@@ -480,8 +600,9 @@
       ?~  g  `this
       ?.  &(=(id.act id.u.g) =(round.act round.u.g))  `this
       =/  ng  (resolve:wg u.g now.bowl)
+      =/  before  room
       =.  game.room  `ng
-      [(weld (tick-card ng) (publish bowl room)) this]
+      [:(weld (tick-card ng) (publish bowl room) (own-alerts bowl before room)) this]
         %abort
       =/  g  (live room)
       ?~  g  `this
@@ -503,11 +624,14 @@
     =/  who=@p  src.bowl
     ?-    -.msg
         %join
+      =/  was=?  ?=(^ (find ~[who] roster.room))
       =/  res  (join-room room who)
       ?:  ?=(%| -.res)  [~[(send who [%refuse p.res])] this]
       =.  room  (renamed p.res who (tidy name.msg))
       =.  invited.room  (~(del by invited.room) who)
-      [(publish bowl room) this]
+      :_  this
+      %+  weld  (publish bowl room)
+      ?:(was ~ (join-alerts bowl who (lent roster.room)))
         %leave
       =.  room  (leave-room room who)
       [(publish bowl room) this]
@@ -638,7 +762,8 @@
       =/  jon  !<(json q.cage.sign)
       ?>  ?=(%o -.jon)
       ?>  =(s+(scot %p host) (~(got by p.jon) 'host'))
-      [~[(ui (frond:enjs:format 'room' jon))] this(mirror (~(put by mirror) host jon))]
+      :_  this(mirror (~(put by mirror) host jon))
+      [(ui (frond:enjs:format 'room' jon)) (alerts bowl host (~(get by mirror) host) jon)]
     ==
   ==
 ++  on-arvo
@@ -655,8 +780,28 @@
     ?~  due.u.g  `this
     ?:  (lth now.bowl u.due.u.g)  `this
     =/  ng  (resolve:wg u.g now.bowl)
+    =/  before  room
     =.  game.room  `ng
-    [(weld (tick-card ng) (publish bowl room)) this]
+    [:(weld (tick-card ng) (publish bowl room) (own-alerts bowl before room)) this]
+      [%remind @ @ @ ~]
+    ::  an hour before the round closes: have we voted?
+    =/  host=@p  (slav %p i.t.wire)
+    =/  id=@ud  (slav %ud i.t.t.wire)
+    =/  round=@ud  (slav %ud i.t.t.t.wire)
+    =/  view=(unit json)
+      ?:  =(host our.bowl)  `(room-json our.bowl room our.bowl)
+      (~(get by mirror) host)
+    ?~  view  `this
+    =/  g=json  (jx-get u.view 'game')
+    ?.  ?&  =(`id (jx-num (jx-get g 'id')))
+            =(`round (jx-num (jx-get g 'round')))
+            =(~ (jx-get g 'end'))
+            =([%b %.y] (jx-get g 'eligible'))
+            =(~ (jx-get g 'mine'))
+        ==
+      `this
+    :_  this
+    ~[(hark bowl /op/(scot %p host) ~[(rap 3 ~['Round ' (num-text `round) ' closes in 1 hour and you have not voted.'])])]
   ==
 ++  on-leave  on-leave:def
 ++  on-fail   on-fail:def
