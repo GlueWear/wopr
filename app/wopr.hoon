@@ -191,15 +191,25 @@
   =/  r=@t  (num-text (jx-num (jx-get l 'round')))
   =/  killed=(unit @ud)  (jx-num (jx-get l 'killed'))
   =/  back=(list @ud)  (murn (jx-list (jx-get l 'back')) jx-num)
+  =/  left=(unit @ud)  (jx-num (jx-get l 'left'))
+  =/  line=(unit @ud)  (jx-num (jx-get g 'lockAt'))
   ?:  =(killed `you)
-    ~[(hark bowl ted ~[[%emph 'You were burned'] (rap 3 ~[' in round ' r '. Call the next burn to come back.'])])]
+    =/  next=@t
+      ?:  =(left `2)  ' The final round is next: the burned decide it.'
+      ?:  &(?=(^ left) ?=(^ line) (lte u.left u.line))
+        ' No more reactivations: your call now breaks ties.'
+      ' Call the next burn to come back.'
+    ~[(hark bowl ted ~[[%emph 'You were burned'] (rap 3 ~[' in round ' r '.' next])])]
   ?^  (find ~[you] back)
     ~[(hark bowl ted ~[[%emph 'You were reactivated'] (rap 3 ~[' in round ' r '. You are active again.'])])]
   ?~  killed
     ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: nobody was burned.'])])]
   =/  who=(unit @p)  (seat-ship g u.killed)
-  ?~  who  ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: an agent was burned.'])])]
-  ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: ']) [%ship u.who] ' was burned.'])]
+  =/  tail=@t
+    ?.  =([%b %.y] (jx-get l 'lock'))  '.'
+    (rap 3 ~['. Only ' (num-text left) ' agents are left: no more reactivations.'])
+  ?~  who  ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: an agent was burned' tail])])]
+  ~[(hark bowl ted ~[(rap 3 ~['Round ' r ' closed: ']) [%ship u.who] (cat 3 ' was burned' tail)])]
 ++  end-alerts
   |=  [=bowl:gall ted=path host=@p own=? g=json you=@ud]
   ^-  (list card)
@@ -272,7 +282,7 @@
 ::  No camera or microphone APIs are used.
 ++  manifest
   ^-  @t
-  '{"noltbookVersion":"365K","version":"0.4.1","title":"WOPR","summary":"Covert network control. Vote to burn; burned agents call the next burn. Play with ships or train against dummy agents.","permissions":["media"],"launch":{"href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true},"artifact":{"label":"WOPR","href":"/apps/wopr","width":1000,"height":800,"media":true},"actions":[{"id":"open","kind":"open","label":"Open WOPR","description":"Open a war room or train against dummy agents.","href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true}]}'
+  '{"noltbookVersion":"365K","version":"0.5.0","title":"WOPR","summary":"Covert network control. Vote to burn; burned agents call the next burn. Play with ships or train against dummy agents.","permissions":["media"],"launch":{"href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true},"artifact":{"label":"WOPR","href":"/apps/wopr","width":1000,"height":800,"media":true},"actions":[{"id":"open","kind":"open","label":"Open WOPR","description":"Open a war room or train against dummy agents.","href":"/apps/wopr","target":"embedded","width":1260,"height":900,"media":true}]}'
 ++  practice-view
   |=  g=game
   ^-  json

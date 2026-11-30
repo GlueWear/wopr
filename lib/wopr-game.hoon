@@ -3,6 +3,9 @@
 ::  the last one standing counts. Ties/no votes: no death.
 ::  All correct starting angels resurrect before checking for the final two.
 ::  At two mortals only angels vote; no resurrection during the finale.
+::  Lock: in a game of 7+ seats, a round that starts with 4 or fewer alive
+::  resurrects nobody; the angels' predictions only break a tie in the vote.
+::  No resurrection below the line means the count never climbs back over it.
 ::  Ballots stay private forever. Only the victim learns their attackers.
 /-  *wopr
 |%
@@ -30,6 +33,32 @@
   |=  g=game
   ^-  ?
   =(2 (lent (living g)))
+::  games this big lock at lock-at alive
+++  lock-seats  7
+++  lock-at  4
+++  big
+  |=  g=game
+  ^-  ?
+  (gte ~(wyt by seats.g) lock-seats)
+::  no more resurrection: the round started at or below the line
+++  locked
+  |=  g=game
+  ^-  ?
+  &((big g) (lte (lent (living g)) lock-at))
+::  a tie broken by the angels' calls among the tied: a clear leader or nobody
+++  tiebreak
+  |=  [calls=(map @ud @ud) tied=(list @ud)]
+  ^-  (unit @ud)
+  =/  tally=(map @ud @ud)
+    %+  roll  ~(val by calls)
+    |=  [target=@ud out=(map @ud @ud)]
+    ?.  (lien tied |=(w=@ud =(w target)))  out
+    (~(put by out) target +((~(gut by out) target 0)))
+  =/  high=@ud  (roll ~(val by tally) max)
+  =/  lead=(list @ud)
+    (murn ~(tap by tally) |=([w=@ud n=@ud] ?.(=(n high) ~ `w)))
+  ?:  ?=([@ ~] lead)  `i.lead
+  ~
 ++  over
   |=  g=game
   ^-  ?
@@ -125,6 +154,7 @@
   ^-  game
   ?:  (over g)  g
   =/  final=?  (finale g)
+  =/  lock=?  (locked g)
   =/  ballots=(map @ud @ud)
     %-  malt
     %+  skim  ~(tap by orders.g)
@@ -141,8 +171,12 @@
   =/  high=@ud  (roll ~(val by tally) max)
   =/  top=(list @ud)
     (murn ~(tap by tally) |=([w=@ud n=@ud] ?.(=(n high) ~ `w)))
-  =/  killed=(unit @ud)  ?:  ?=([@ ~] top)  `i.top  ~
+  =/  killed=(unit @ud)
+    ?:  ?=([@ ~] top)  `i.top
+    ?.  &(lock !final ?=([@ @ *] top))  ~
+    (tiebreak predictions top)
   =/  back=(list @ud)
+    ?:  lock  ~
     ?~  killed  ~
     (murn ~(tap by predictions) |=([w=@ud target=@ud] ?.(=(target u.killed) ~ `w)))
   =/  seats=(map @ud seat)
@@ -179,10 +213,21 @@
         ['fell' a+(turn fell.s num)]
         ['back' a+(turn back.s num)]
     ==
+  ::  walk the alive count back from now: was each conjunction locked,
+  ::  did it start the lock, and how many were left alive after it
+  =/  marked=(list [l=conjunction was=? now=? left=@ud])
+    =<  p
+    %^  spin  logs.g  (lent (living g))
+    |=  [l=conjunction m=@ud]
+    =/  up=@ud  (add m ?~(killed.l 0 1))
+    =/  n=@ud  ?:((gth (lent back.l) up) 0 (sub up (lent back.l)))
+    =/  was=?  &((big g) (lte n lock-at))
+    :_  n
+    [l was &((big g) !was !final.l (lte m lock-at)) m]
   =/  logs=json
     :-  %a
-    %+  turn  logs.g
-    |=  l=conjunction
+    %+  turn  marked
+    |=  [l=conjunction was=? now=? left=@ud]
     ^-  json
     =/  attackers=(unit (list @ud))
       ?.  &(!=(0 me) =(`me killed.l))  ~
@@ -196,6 +241,9 @@
         ['killed' ?~(killed.l ~ (num u.killed.l))]
         ['back' a+(turn back.l num)]
         ['tied' b+tied.l]
+        ['locked' b+was]
+        ['lock' b+now]
+        ['left' (num left)]
         ['attackers' ?~(attackers ~ a+(turn u.attackers num))]
         ['vote' ?~(vote ~ (num u.vote))]
         ['guess' ?~(guess ~ (num u.guess))]
@@ -210,6 +258,8 @@
       ['phase' s+?:((finale g) 'final' 'conjunction')]
       ['you' ?~(viewer ~ (num u.viewer))]
       ['eligible' b+(eligible g me)]
+      ['locked' b+(locked g)]
+      ['lockAt' ?:((big g) (num lock-at) ~)]
       ['seats' seats]
       ['mine' ?~(mine ~ (num u.mine))]
       ['logs' logs]

@@ -113,7 +113,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffc46b;outline-offse
 .crt-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:1.4px;color:var(--phos-dim);text-shadow:0 0 4px var(--glow-b);border-bottom:1px solid var(--rule);padding-bottom:6px;margin-bottom:6px;white-space:nowrap;overflow:hidden}
 .crt-head span{overflow:hidden;text-overflow:ellipsis}
 .screen{position:relative;flex:1;min-height:0}
-.scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--phos-dim) #0000;padding-right:4px;overscroll-behavior:contain}
+.scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--phos-dim) #0000;padding-right:4px;overscroll-behavior:contain;overflow-anchor:none}
 .log .entry{margin:0 0 7px}
 .line{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.6em}
 .hi{color:var(--phos-hi);text-shadow:0 0 1px #fff3dc,0 0 6px var(--glow-a),0 0 16px var(--glow-b)}
@@ -123,6 +123,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffc46b;outline-offse
 .more{position:absolute;right:6px;bottom:2px;font-size:11px;letter-spacing:1px;background:var(--phos);color:#1a0d02;text-shadow:none;padding:0 6px;border-radius:1px;cursor:pointer;border:0}
 /* the station list: always the last thing on the tube, kept current */
 .roster{margin:12px 0 2px;padding-top:6px;border-top:1px solid var(--rule)}
+.log .roster{margin-bottom:12px}
 .roster .rhead{display:flex;justify-content:space-between;gap:10px;font-size:11px;letter-spacing:1.4px;color:var(--phos-dim);margin-bottom:2px}
 .roster .rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));column-gap:24px}
 .roster .row{display:grid;grid-template-columns:13.5ch minmax(0,1fr) 9ch;gap:8px;width:100%;padding:0 5px;margin:0;border:0;background:none;text-align:left;font:inherit;color:inherit;text-shadow:inherit;line-height:1.7;cursor:pointer}
@@ -353,7 +354,7 @@ button{-webkit-touch-callout:none}
     </button>
     <span class="silk">SOUND</span>
    </div>
-   <div class="dataplate" id="plate">WOPR TYPE 03 · COVERT NETWORK CONTROL<br>4–20 AGENTS · REV 0.4.1 · SER. 004</div>
+   <div class="dataplate" id="plate">WOPR TYPE 03 · COVERT NETWORK CONTROL<br>4–20 AGENTS · REV 0.5.0 · SER. 005</div>
   </footer>
  </div>
 </main>
@@ -387,7 +388,7 @@ function nameOf(ship,fallback){if(!ship)return fallback||'UNKNOWN';const e=Names
 const playerName=(g,n)=>{const s=seat(g,n);if(!s)return'UNKNOWN';return(s.bot?s.name:nameOf(s.ship,s.name)).toUpperCase()};
 const nameSeg=(g,n,cls='hi')=>{const s=seat(g,n);return[playerName(g,n),cls,s&&!s.bot?s.ship:null,s?.name||'']};
 const nameList=(g,ns,cls='hi')=>ns.flatMap((n,i)=>i?[[', ',cls],nameSeg(g,n,cls)]:[nameSeg(g,n,cls)]);
-function refreshName(ship){for(const sp of document.querySelectorAll('[data-ship]')){if(sp.dataset.ship!==ship)continue;const node=sp.firstChild,text=nameOf(ship,sp.dataset.fallback).toUpperCase(),job=PR.jobs.find(j=>j.node===node);if(job){job.full=text;job.at=Math.min(job.at,text.length)}else if(node)node.data=text}}
+function refreshName(ship){const spans=new Set(document.querySelectorAll('[data-ship]'));for(const j of PR.jobs)if(j.type==='row')for(const r of j.rows)for(const sp of r.querySelectorAll('[data-ship]'))spans.add(sp);for(const sp of spans){if(sp.dataset.ship!==ship)continue;const node=sp.firstChild,text=nameOf(ship,sp.dataset.fallback).toUpperCase(),job=PR.jobs.find(j=>j.node===node);if(job){job.full=text;job.at=Math.min(job.at,text.length)}else if(node)node.data=text}}
 const pointOf=s=>String(s?.point??'').replaceAll('.','').replace(/^0+(?=\d)/,'');
 const grouped=p=>p.length>13?'…'+p.slice(-11):p.replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 
@@ -455,38 +456,63 @@ const SFX={
 };
 
 // ---------- the printer: one teletype for the whole tube ----------
-const PR={jobs:[],timer:0,ticks:0,stick:true};
+// Strictly in order, a line at a time: a line joins the tube only when its first letter
+// prints, so nothing waits on screen as blank space and nothing jumps the queue.
+const PR={jobs:[],timer:0,ticks:0,stick:true,anchor:null,auto:null};
 const FX=['zap','collapse','dark','boot'];
 function pushJobs(js){PR.jobs.push(...js);if(!PR.timer)PR.timer=setTimeout(run,0)}
-function flushPrinter(){for(const j of PR.jobs){if(j.type==='text')j.node.data=j.full;if(j.type==='done'||j.type==='fx')j.fn?.()}PR.jobs=[];clearTimeout(PR.timer);PR.timer=0;for(const c of FX)$('tube').classList.remove(c);follow()}
+// put a line (or a whole instant entry) on the tube, under everything printed before it
+function attach(j){if(!j.box.isConnected)$('log').append(j.box);for(const r of j.rows)if(!r.isConnected)j.box.append(r);PR.anchor=j.anchor}
+function flushPrinter(){for(const j of PR.jobs){if(j.type==='row')attach(j);if(j.type==='text'){j.node.data=j.full;PR.anchor=j.box||PR.anchor}if(j.type==='done'||j.type==='fx')j.fn?.()}PR.jobs=[];clearTimeout(PR.timer);PR.timer=0;for(const c of FX)$('tube').classList.remove(c);follow()}
 function run(){
  PR.timer=0;if(!PR.jobs.length)return;
  if(document.hidden||reduced.matches){flushPrinter();return}
+ while(PR.jobs[0]?.type==='row'){attach(PR.jobs.shift());follow()}
+ if(!PR.jobs.length)return;
  const j=PR.jobs[0];
  if(j.type==='sound'){PR.jobs.shift();SFX[j.name]?.();PR.timer=setTimeout(run,j.ms||0);return}
  if(j.type==='pause'){PR.jobs.shift();PR.timer=setTimeout(run,j.ms);return}
  if(j.type==='done'||j.type==='fx'){PR.jobs.shift();j.fn?.();PR.timer=setTimeout(run,j.ms||0);return}
  const left=PR.jobs.reduce((n,x)=>n+(x.type==='text'?x.full.length-x.at:0),0),fast=j.fast||left>1500,per=fast?(left>3000?40:12):2;
- const n=Math.min(per,j.full.length-j.at);j.at+=n;j.node.data=j.full.slice(0,j.at);
- if(!j.quiet&&!fast&&++PR.ticks%2===0)SFX.tick();
+ const n=Math.min(per,j.full.length-j.at);j.at+=n;j.node.data=j.full.slice(0,j.at);PR.anchor=j.box||PR.anchor;
+ if(!j.quiet&&(!fast||j.tick)&&++PR.ticks%(fast?5:2)===0)SFX.tick();
  if(j.at>=j.full.length){PR.jobs.shift();if(j.eol&&!j.quiet&&!fast)SFX.line()}
  follow();PR.timer=setTimeout(run,fast?9:33);
 }
-function follow(){const sc=$('scroll');if(PR.stick)sc.scrollTop=sc.scrollHeight;$('more').hidden=PR.stick}
+// follow the printout down, but never past the top of the entry being printed:
+// anything taller than the tube is read from its first line, ▼ LATEST shows the rest
+function follow(){
+ const sc=$('scroll'),bottom=sc.scrollHeight-sc.clientHeight;
+ if(PR.stick){const a=PR.anchor,top=a?.isConnected?a.offsetTop-4:bottom,t=sc.scrollTop>top+2?bottom:Math.min(bottom,top);if(t>sc.scrollTop+1){sc.scrollTop=t;PR.auto=sc.scrollTop}}
+ $('more').hidden=sc.scrollHeight-sc.scrollTop-sc.clientHeight<28;
+}
+// typing or pressing a key brings you back to the latest line
+function jumpDown(){PR.stick=true;PR.anchor=null;follow()}
+// the list of agents is a printout too: it goes under the latest report and new text prints below it
+const ROSTER=$('roster');
+function placeRoster(){
+ const sc=$('scroll'),a=PR.anchor,keep=PR.stick&&a?.isConnected&&a!==ROSTER;$('log').append(ROSTER);
+ // the list moved out from above the report: put the report's first line back at the top
+ if(keep){sc.scrollTop=Math.min(sc.scrollHeight-sc.clientHeight,a.offsetTop-4);PR.auto=sc.scrollTop}
+ follow();
+}
 // lines are arrays of [text, class, ship?, callsign?] segments
 function print(lines,opts={}){
- const box=el('div','entry'),jobs=[...(opts.before||[])];
+ const box=el('div','entry'),anchor=opts.anchor||box,jobs=[...(opts.before||[])],rows=[];
  if(opts.fanfare&&!opts.instant)jobs.push({type:'sound',name:'recap',ms:650});
  for(const segs of lines){
-  const row=el('div','line');box.append(row);let last=null;
-  for(const [text,cls,ship,fallback]of segs){const sp=el('span',cls||'');if(ship){sp.dataset.ship=ship;sp.dataset.fallback=fallback||''}const node=document.createTextNode(opts.instant?text:'');sp.append(node);row.append(sp);if(!opts.instant&&text){last={type:'text',node,full:text,at:0,fast:opts.fast,quiet:opts.quiet};jobs.push(last)}}
+  const row=el('div','line');rows.push(row);let last=null;
+  if(!opts.instant)jobs.push({type:'row',box,rows:[row],anchor});
+  for(const [text,cls,ship,fallback]of segs){const sp=el('span',cls||'');if(ship){sp.dataset.ship=ship;sp.dataset.fallback=fallback||''}const node=document.createTextNode(opts.instant?text:'');sp.append(node);row.append(sp);if(!opts.instant&&text){last={type:'text',node,full:text,at:0,fast:opts.fast,quiet:opts.quiet,tick:opts.tick,box:anchor};jobs.push(last)}}
   if(last)last.eol=true;
  }
+ if(opts.instant)jobs.push({type:'row',box,rows,anchor});
  if(opts.fanfare&&!opts.instant)jobs.push({type:'sound',name:'close',ms:250});
  jobs.push(...(opts.after||[]));
  if(opts.done)jobs.push({type:'done',fn:opts.done});
- $('log').append(box);
- if(opts.instant){for(const j of jobs)if(j.type==='done')j.fn?.();follow()}else pushJobs(jobs);
+ // an instant entry goes straight on only when nothing is still printing ahead of it
+ if(opts.instant&&!PR.jobs.length){for(const j of jobs){if(j.type==='row')attach(j);if(j.type==='done')j.fn?.()}follow()}else pushJobs(jobs);
+ return box;
 }
 const sys=(t,cls='dim',o={})=>print([[[t,cls]]],o);
 function err(t){SFX.buzz();sys('!! '+String(t).toUpperCase(),'err')}
@@ -498,7 +524,7 @@ function zulu(ms){return new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'2-
 function hhmm(ms){return new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ms))}
 function resetLog(sc){
  PR.jobs=[];clearTimeout(PR.timer);PR.timer=0;for(const c of FX)$('tube').classList.remove(c);
- $('log').replaceChildren();PR.stick=true;TL.scope=sc;TL.keys=new Set;TL.history=true;UI.seenInv=new Set;UI.invQuiet=true;UI.rosterReady=false;UI.holdLife=null;
+ $('log').replaceChildren(ROSTER);PR.stick=true;PR.anchor=null;TL.scope=sc;TL.keys=new Set;TL.history=true;UI.seenInv=new Set;UI.invQuiet=true;UI.rosterReady=false;UI.holdLife=null;
  sys('WOPR · WAR OPERATION PLAN RESPONSE','hi');
  sys(T.kind+' · '+T.motto,'dim');
  sys(UI.practice?T.train+' · YOU AGAINST DUMMY AGENTS':'ROOM '+UI.host+(UI.host===S.our?' · YOUR ROOM':''),'dim');
@@ -507,52 +533,57 @@ function recapLines(g,l){
  const P=(k,...segs)=>[[k.padEnd(14),'dim'],...segs],L=[];
  L.push([[(l.final?'━━ FINAL ROUND':'━━ '+T.round+' '+l.round)+' · '+zulu(timeMs(l.at))+' ━━','hi']]);
  L.push(l.killed!=null?P(T.killed,nameSeg(g,l.killed)):P('NO BURN',[l.tied?'TIED VOTE':'NO VOTES CAST','']));
+ if(l.killed!=null&&l.tied&&!l.final)L.push(P('TIE',['ACTIVE VOTE TIED · THE '+T.deadN+' BROKE IT','']));
  if(l.back?.length)L.push(P(T.back,...nameList(g,l.back)));
+ if(l.lock)L.push([['ONLY '+l.left+' '+T.agents+' LEFT · NO MORE REACTIVATIONS','hi']]);
  if(l.vote!=null)L.push(P('YOUR VOTE',nameSeg(g,l.vote,'')));
- if(l.guess!=null)L.push(P('YOUR CALL',nameSeg(g,l.guess,''),[l.back?.includes(g.you)?' · RIGHT':' · WRONG','']));
+ if(l.guess!=null)L.push(P('YOUR CALL',nameSeg(g,l.guess,''),[l.killed!=null&&l.guess===l.killed?' · RIGHT':' · WRONG','']));
  if(l.attackers){L.push([[T.sold,'dim']]);L.push([['  ',''],...(l.attackers.length?nameList(g,l.attackers,'err'):[['—','err']])])}
  if(l.final&&g.end?.how==='win'&&g.logs[0]?.round===l.round)L.push([[T.win+'  ','dim'],nameSeg(g,g.end.who)]);
  return L;
 }
 function itemLines(i){
  const g=i.g;
- if(i.kind==='start')return[[[(g.test?'━━ '+T.train+' '+g.id:'━━ '+T.game+' '+g.id)+' BEGINS ━━','hi']],[[g.test?(g.seats.length-1)+' DUMMY AGENTS · ROUNDS ADVANCE ON NEXT':g.seats.length+' '+T.agents+' · '+clockName(g.clock)+' ROUNDS','dim']]];
+ if(i.kind==='start')return[[[(g.test?'━━ '+T.train+' '+g.id:'━━ '+T.game+' '+g.id)+' BEGINS ━━','hi']],[[g.test?(g.seats.length-1)+' DUMMY AGENTS · ROUNDS ADVANCE ON NEXT':g.seats.length+' '+T.agents+' · '+clockName(g.clock)+' ROUNDS','dim']],...(g.lockAt!=null?[[['AT '+g.lockAt+' '+T.aliveN+' LEFT, REACTIVATIONS STOP','dim']]]:[])];
  if(i.kind==='recap')return recapLines(g,i.l);
  if(i.kind==='abort')return[[['━━ '+T.game+' '+g.id+' ENDED BY THE HOST ━━','err']]];
  if(i.kind==='chat'){const c=i.c,fb=room()?.names?.[c.who]||'';return[[[hhmm(timeMs(c.at))+' ','dim'],[nameOf(c.who,fb).toUpperCase(),'hi',c.who,fb],[': '+c.text,'']]]}
  return[];
 }
 const seenKey=(g,l)=>'wopr-seen|'+S.our+'|'+scope()+'|'+g.id+'|'+l.round;
+// a recap, then the list of agents under it
+function showRecap(i,fresh){recapSequence(i,fresh);pushJobs([{type:'done',fn:placeRoster}])}
 // your own fate gets a sequence; anyone else's death gets a distant blast
-function showRecap(i,fresh){
+function recapSequence(i,fresh){
  const g=i.g,l=i.l,you=g.you,died=you!=null&&l.killed===you,rose=you!=null&&l.back?.includes(you),won=you!=null&&l.final&&g.end?.how==='win'&&g.end.who===you&&g.logs[0]?.round===l.round,mark=()=>save(seenKey(g,l),'1'),tube=$('tube');
  if(!fresh){print(recapLines(g,l),{done:mark});return}
  if(!$('prompt').value)toDial();
  const before=l.killed!=null&&!died?[{type:'sound',name:'rumble',ms:300}]:[];
  if(died){
   UI.holdLife='alive';
-  print(recapLines(g,l),{fanfare:true,before,after:[
+  const box=print(recapLines(g,l),{fanfare:true,before,after:[
    {type:'fx',fn:()=>SFX.alarm(),ms:1650},
    {type:'fx',fn:()=>{tube.classList.add('zap');SFX.rumble()},ms:520},
    {type:'fx',fn:()=>{tube.classList.remove('zap');tube.classList.add('collapse');SFX.powerdown()},ms:640},
    {type:'fx',fn:()=>{tube.classList.remove('collapse');tube.classList.add('dark')},ms:1100},
    {type:'fx',fn:()=>{tube.classList.remove('dark');tube.classList.add('boot');UI.holdLife=null;SFX.powerup();render()},ms:850},
    {type:'fx',fn:()=>tube.classList.remove('boot'),ms:0}],done:mark});
-  print([[['YOUR COVER IS BLOWN.','hi big']],[['YOU HAVE BEEN BURNED.','hi big']],[['CALL THE NEXT BURN. CALL IT RIGHT AND YOU ARE REACTIVATED.','']]]);
+  const next=l.final?'THE '+T.game+' IS OVER.':l.left===2?'THE FINAL ROUND IS NEXT. THE '+T.deadN+' DECIDE IT.':g.lockAt!=null&&l.left!=null&&l.left<=g.lockAt?'NO MORE REACTIVATIONS. YOUR CALL NOW BREAKS TIES.':'CALL THE NEXT BURN. CALL IT RIGHT AND YOU ARE REACTIVATED.';
+  print([[['YOUR COVER IS BLOWN.','hi big']],[['YOU HAVE BEEN BURNED.','hi big']],[[next,'']]],{anchor:box});
   return;
  }
  if(rose){
   UI.holdLife='dead';
-  print(recapLines(g,l),{fanfare:true,before,after:[
+  const box=print(recapLines(g,l),{fanfare:true,before,after:[
    {type:'fx',fn:()=>{tube.classList.add('collapse');SFX.powerdown()},ms:640},
    {type:'fx',fn:()=>{tube.classList.remove('collapse');tube.classList.add('dark')},ms:700},
    {type:'fx',fn:()=>{tube.classList.remove('dark');tube.classList.add('boot');UI.holdLife=null;SFX.powerup();render()},ms:850},
    {type:'fx',fn:()=>tube.classList.remove('boot'),ms:0}],done:mark});
-  print([[['YOU HAVE BEEN REACTIVATED.','hi big']],[['YOUR CALL WAS RIGHT. YOU ARE '+T.alive+' AGAIN.','']]]);
+  print([[['YOU HAVE BEEN REACTIVATED.','hi big']],[['YOUR CALL WAS RIGHT. YOU ARE '+T.alive+' AGAIN.','']]],{anchor:box});
   return;
  }
- print(recapLines(g,l),{fanfare:!won,before,done:mark,after:won?[{type:'sound',name:'win',ms:400}]:[]});
- if(won)print([[[T.win,'hi big']],[['THE OPERATION IS OVER. THE NETWORK IS YOURS.','']]]);
+ const box=print(recapLines(g,l),{fanfare:!won,before,done:mark,after:won?[{type:'sound',name:'win',ms:400}]:[]});
+ if(won)print([[[T.win,'hi big']],[['THE OPERATION IS OVER. THE NETWORK IS YOURS.','']]],{anchor:box});
 }
 function ingest(){
  if(!S.ready)return;const sc=scope();if(TL.scope!==sc)resetLog(sc);
@@ -570,12 +601,12 @@ function ingest(){
   const rest=fresh.filter(i=>i!==last),typed=new Set(rest.slice(-4));
   for(const i of rest){print(itemLines(i),{instant:!typed.has(i),quiet:true});if(i.kind==='recap')save(seenKey(i.g,i.l),'1')}
   if(last){const seen=!!read(seenKey(last.g,last.l),'');if(seen)print([[['━━ LAST REPORT ━━','dim']]]);showRecap(last,!seen)}
-  pushJobs([{type:'done',fn:()=>{UI.rosterReady=true;renderRoster();follow()}}]);
+  pushJobs([{type:'done',fn:()=>{UI.rosterReady=true;renderRoster();placeRoster()}}]);
   return;
  }
  for(const i of fresh){
   if(i.kind==='recap')showRecap(i,true);
-  else{if(i.kind==='chat'&&i.c.who!==S.our)SFX.msg();print(itemLines(i))}
+  else{if(i.kind==='chat'&&i.c.who!==S.our)SFX.msg();print(itemLines(i),i.kind==='chat'?{}:{done:placeRoster})}
  }
 }
 
@@ -674,10 +705,23 @@ const shipArg=a=>{let h=(a||'').trim().toLowerCase().replace(/^~+/,'');if(!h)ret
 const HELP=[
  ['TEXT','SENDS A MESSAGE TO EVERY PLAYER'],['/NEW OP','OPEN YOUR ROOM AND INVITE SHIPS'],['/INVITE ~SHIP','INVITE ONE MORE SHIP'],['/ACCEPT /DECLINE','ANSWER AN INVITATION'],['/JOIN ~SHIP','JOIN A ROOM WITHOUT AN INVITE'],
  ['/START','HOST · THEN PICK 1 DAY, 3 DAYS OR 1 WEEK'],['/LEAVE','LEAVE SOMEONE ELSE\'S ROOM'],['/DISBAND','CLOSE YOUR ROOM BEFORE IT STARTS'],
-['/TRAIN /NEXT /EXIT','TRAINING AGAINST DUMMY AGENTS'],['/CALL NAME','SET YOUR CALLSIGN'],['/FIND ~SHIP','SEE IF A SHIP HAS A ROOM OPEN'],['/RESOLVE','HOST: CLOSE THE ROUND NOW'],['/END OP','HOST: END THE OPERATION'],['/RECAP','REPRINT THE LAST ROUND'],['ANY KEY BELOW','TYPE / AND ITS NAME · /RECAP, /CHAT …']];
-function confirmThen(word,text,fn){const now=Date.now();if(UI.confirm?.word===word&&UI.confirm.until>now){UI.confirm=null;fn();return}UI.confirm={word,until:now+15000};SFX.buzz();sys(text+' · /'+word+' AGAIN TO CONFIRM','err')}
+['/WHO','EVERY AGENT: NAME, @P, NUMBER · /WHO NAME TO SEARCH'],['/TRAIN /NEXT /EXIT','TRAINING AGAINST DUMMY AGENTS · /TRAIN 8 FOR EIGHT'],['/CALL NAME','SET YOUR CALLSIGN'],['/FIND ~SHIP','SEE IF A SHIP HAS A ROOM OPEN'],['/RESOLVE','HOST: CLOSE THE ROUND NOW'],['/END OP','HOST: END THE OPERATION'],['/RECAP','REPRINT THE LAST ROUND'],['ANY KEY BELOW','TYPE / AND ITS NAME · /RECAP, /CHAT …']];
+// the game in a few lines, printed by HELP before the commands
+const HOWTO=[
+ '4 TO 20 '+T.agents+'. EACH '+T.round+', EVERY '+T.alive+' '+T.agent+' VOTES TO BURN ANOTHER: DIAL THEIR NUMBER, PRESS ENTER. CLEAR CHANGES IT UNTIL THE '+T.round+' CLOSES.',
+ 'MOST VOTES IS '+T.killed+'. A TIE OR NO VOTES: NOBODY.',
+ T.dead+' '+T.agents+' CALL WHO GOES NEXT. CALL IT RIGHT AND YOU ARE '+T.back+'.',
+ '7 OR MORE '+T.agents+': AT 4 '+T.alive+', NO MORE REACTIVATIONS; '+T.dead+' CALLS ONLY BREAK TIES.',
+ 'AT 2 '+T.alive+', ONLY THE '+T.deadN+' VOTE. '+T.win+' WINS.',
+ 'VOTES STAY SECRET. ONLY THE '+T.deadN+' LEARN WHO SIGNED THEIR NOTICE.'];
+// a risky key asks first: the keys turn into WORD NOW and CANCEL until you answer (or 15 s pass)
+function confirmThen(word,text,fn,ok=()=>true){
+ const now=Date.now(),c=UI.confirm;if(c?.word===word&&c.until>now&&c.ok()){UI.confirm=null;render();fn();return}
+ const mine={word,text,ok,until:now+15000};UI.confirm=mine;setTimeout(()=>{if(UI.confirm===mine){UI.confirm=null;render()}},15000);
+ SFX.buzz();sys(text+' · PRESS '+word+' NOW OR CANCEL','err');render();
+}
 const LENGTHS={'1DAY':86400,'1D':86400,'3DAYS':259200,'3DAY':259200,'3D':259200,'1WEEK':604800,'1W':604800,'7DAYS':604800,'7D':604800};
-const COMMANDS=new Set(['HELP','?','JOIN','LEAVE','ROOM','HOME','INVITE','OPEN','CLOSE','START','CANCEL','TEST','TRAIN','NEW','NEXT','EXIT','CALL','CALLSIGN','RESOLVE','ABORT','ACCEPT','DISMISS','DECLINE','RECAP','POST','CLS','CHAT','NEWOP','DONE','DISBAND','FIND','ENDOP','ENDNOW',...Object.keys(LENGTHS)]);
+const COMMANDS=new Set(['HELP','?','JOIN','LEAVE','ROOM','HOME','INVITE','OPEN','CLOSE','START','CANCEL','TEST','TRAIN','NEW','NEXT','EXIT','CALL','CALLSIGN','RESOLVE','RESOLVENOW','ABORT','ACCEPT','DISMISS','DECLINE','RECAP','POST','CLS','CHAT','NEWOP','DONE','DISBAND','DISBANDNOW','FIND','ENDOP','ENDNOW','WHO',...Object.keys(LENGTHS)]);
 // may the host begin? null when yes, else why not
 function startBlock(){const r=room(),g=game();if(UI.practice||UI.host!==S.our)return'ONLY THE HOST STARTS AN '+T.game+' · /HOME FOR YOUR ROOM';if(live(g))return'AN '+T.game+' IS ALREADY RUNNING';if(!r?.open)return'OPEN YOUR ROOM FIRST · /OPEN';if(r.roster.length<4)return'4 '+T.agents+' NEEDED TO START · '+r.roster.length+' IN THE ROOM';return null}
 function beginStart(){const why=startBlock();if(why){UI.picking=false;render();return err(why)}UI.picking=true;sys('CHOOSE HOW LONG EACH ROUND LASTS ▼','hi');render()}
@@ -694,6 +738,20 @@ function findShip(arg){
  if(S.rooms[w])reportFind(S.rooms[w]);
  setTimeout(()=>{if(UI.finding===w){UI.finding=null;err('NO ANSWER FROM '+w+' · THEY MAY BE OFFLINE');render()}},12000);
 }
+// WHO: each agent's number, name and @p as plain text, to select and copy
+function who(arg){
+ const r=room(),g=game(),flat=s=>String(s||'').toLowerCase().replace(/[~.\s]/g,''),q=flat(arg),full=p=>p.replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+ let rows;
+ if(g&&(live(g)||!r?.open||UI.practice))rows=g.seats.map(s=>({no:full(pointOf(s)),name:playerName(g,s.n),ship:s.bot?'DUMMY':s.ship||'',dim:!s.alive}));
+ else if(r?.roster?.length)rows=r.roster.map(ship=>({no:full(String(r.points?.[ship]??'').replaceAll('.','')),name:nameOf(ship,r.names?.[ship]).toUpperCase(),ship}));
+ else return err('NOBODY IN THIS ROOM YET');
+ if(q)rows=rows.filter(x=>flat(x.name+' '+x.ship+' '+x.no).includes(q));
+ if(!rows.length)return err('NO AGENT MATCHES '+arg);
+ const narrow=$('raster').clientWidth<520,nw=Math.max(...rows.map(x=>x.name.length)),sw=Math.max(...rows.map(x=>x.ship.length));
+ print([[['━━ WHO · '+(q?rows.length+' FOUND':rows.length+' '+T.agents)+' ━━','hi']],
+  ...rows.flatMap(x=>narrow?[[[x.name,x.dim?'dim':'hi']],[['  '+x.ship+'  ',''],[x.no,'dim']]]:[[[x.name.padEnd(nw+3),x.dim?'dim':'hi'],[x.ship.padEnd(sw+3),''],[x.no,'dim']]]),
+  [['SELECT ANY OF IT TO COPY','dim']]],{fast:true});
+}
 function reportFind(r){
  UI.finding=null;const nm=nameOf(r.host,r.names?.[r.host]).toUpperCase(),g=r.game;
  if(live(g))print([[[nm+' IS RUNNING AN '+T.game,'hi']],[['ROUND '+g.round+' · YOU CAN WATCH, BUT NOT JOIN','dim']]]);
@@ -709,23 +767,26 @@ async function newOp(){
  sys('NEW '+T.game+' · YOUR ROOM IS OPEN','hi');sys('TYPE THE SHIPS YOU WANT, ONE AT A TIME','dim');beginInvite();
 }
 async function command(raw){
- const t=raw.trim();if(!t)return;
+ const t=raw.trim();if(!t)return;jumpDown();
  if(t[0]!=='/')return say(t);
  const flat=t.slice(1).replace(/\s+/g,'').toUpperCase();
  if(flat!=='CHAT')sys('> '+t.toUpperCase(),'dim',{quiet:true});
  if(LENGTHS[flat])return startWith(LENGTHS[flat]);
- const [c0,...rest]=t.slice(1).split(/\s+/),whole=['NEWOP','ENDOP','ENDNOW'].includes(flat),c=whole?flat:(c0||'').toUpperCase(),arg=whole?'':rest.join(' ').trim();
+ const [c0,...rest]=t.slice(1).split(/\s+/),whole=['NEWOP','ENDOP','ENDNOW','DISBANDNOW','RESOLVENOW'].includes(flat),c=whole?flat:(c0||'').toUpperCase(),arg=whole?'':rest.join(' ').trim();
  const g=game(),own=!UI.practice&&UI.host===S.our;
+ // any other command means no: the question goes away
+ if(UI.confirm&&![UI.confirm.word,UI.confirm.word+'NOW','CANCEL'].includes(c)){UI.confirm=null;render()}
  switch(c){
-  case'HELP':case'?':print($('raster').clientWidth<520?HELP.flatMap(([a,b])=>[[[a,'hi']],[['  '+b,'dim']]]):HELP.map(([a,b])=>[[a.padEnd(20),'hi'],[b,'dim']]),{fast:true});return;
+  case'HELP':case'?':{const box=print([[['━━ HOW IT WORKS ━━','hi']],...HOWTO.map(t=>[[t,'']])],{done:()=>print([[['━━ COMMANDS ━━','hi']],...($('raster').clientWidth<520?HELP.flatMap(([a,b])=>[[[a,'hi']],[['  '+b,'dim']]]):HELP.map(([a,b])=>[[a.padEnd(20),'hi'],[b,'dim']]))],{fast:true,tick:true,anchor:box})});return}
   case'CHAT':return chat();
   case'FIND':return arg?findShip(arg):beginEntry('find');
+  case'WHO':return who(arg);
   case'ENDOP':case'ABORT':if(!own||!live(g))return err('NO '+T.game+' TO END');UI.ending=true;UI.picking=false;render();return sys('END THE '+T.game+' FOR EVERY PLAYER?','err');
   case'ENDNOW':{if(!own||!live(g)){UI.ending=false;render();return err('NO '+T.game+' TO END')}UI.ending=false;render();if(await act({abort:{id:g.id}}))sys(T.game+' ENDED','hi');return}
   case'NEWOP':return newOp();
   case'DONE':endInvite();sys('INVITATIONS DONE · PRESS INVITE TO ADD MORE');return;
-  case'DISBAND':{if(!own||live(g))return err('NOTHING TO DISBAND');confirmThen('DISBAND','DISBAND YOUR ROOM · EVERYONE IS SENT HOME',async()=>{if(await act({close:null}))sys('ROOM DISBANDED')});return}
-  case'CANCEL':if(UI.picking){UI.picking=false;render();sys('START CANCELLED')}else if(UI.ending){UI.ending=false;render();sys('NOT ENDED · THE '+T.game+' GOES ON')}else if(UI.entry)endEntry();return;
+  case'DISBAND':case'DISBANDNOW':{if(!own||live(g)||!room()?.open){UI.confirm=null;render();return err('NOTHING TO DISBAND')}confirmThen('DISBAND','DISBAND YOUR ROOM? EVERYONE IS SENT HOME',async()=>{if(await act({close:null}))sys('ROOM DISBANDED')},()=>!UI.practice&&UI.host===S.our&&!!room()?.open&&!live(game()));return}
+  case'CANCEL':if(UI.confirm){const w=UI.confirm.word;UI.confirm=null;render();sys(w==='DISBAND'?'NOT DISBANDED · THE ROOM STAYS OPEN':'NOT RESOLVED · THE '+T.round+' STAYS OPEN')}else if(UI.picking){UI.picking=false;render();sys('START CANCELLED')}else if(UI.ending){UI.ending=false;render();sys('NOT ENDED · THE '+T.game+' GOES ON')}else if(UI.entry)endEntry();return;
   case'JOIN':{if(!arg&&(UI.practice||UI.host===S.our))return prefill('/JOIN ~');const h=arg?shipArg(arg):UI.host;if(!h)return err('/JOIN ~SHIP');if(UI.practice||h!==UI.host)switchHost(h);if(await act({join:{host:h}}))sys(h===S.our?'YOU ARE IN':'JOIN REQUESTED · '+h);return}
   case'LEAVE':{if(UI.practice||UI.host===S.our)return err('NOT IN SOMEONE ELSE\'S ROOM');const h=UI.host;if(await act({leave:{host:h}})){switchHost(S.our);sys('YOU LEFT '+h+'\'S ROOM')}return}
   case'ROOM':case'HOME':{const h=arg?shipArg(arg):S.our;if(!h)return err('NOT A SHIP NAME');switchHost(h);return}
@@ -733,17 +794,17 @@ async function command(raw){
   case'OPEN':if(!own)switchHost(S.our);if(await act({open:null}))sys('ROOM OPEN · RECRUITING');return;
   case'CLOSE':if(!own)return err('ONLY YOUR OWN ROOM');if(await act({close:null}))sys('ROOM CLOSED');return;
   case'START':{if(!arg)return beginStart();const s=LENGTHS[arg.replace(/\s+/g,'').toUpperCase()];if(!s)return err('/START · THEN 1 DAY, 3 DAYS OR 1 WEEK');return startWith(s)}
-  case'TEST':case'TRAIN':return startPractice(false);
-  case'NEW':return startPractice(true);
+  case'TEST':case'TRAIN':{if(!arg)return startPractice();const n=+arg;if(!(Number.isInteger(n)&&n>=3&&n<=19))return err('/TRAIN 3 TO 19 · HOW MANY DUMMY AGENTS');return startPractice(n)}
+  case'NEW':return startPractice();
   case'NEXT':return nextDay();
   case'EXIT':return leavePractice();
   case'CALL':case'CALLSIGN':if(await act({rename:{name:arg.slice(0,40)}}))sys(arg?'CALLSIGN · '+arg.toUpperCase():'CALLSIGN CLEARED');return;
-  case'RESOLVE':if(UI.practice)return nextDay();if(!own||!live(g))return err('NOTHING TO RESOLVE');confirmThen('RESOLVE','CLOSE '+T.round+' '+g.round+' NOW',()=>act({advance:{id:g.id,round:g.round}}));return;
+  case'RESOLVE':case'RESOLVENOW':if(UI.practice)return nextDay();if(!own||!live(g)){UI.confirm=null;render();return err('NOTHING TO RESOLVE')}confirmThen('RESOLVE','CLOSE '+T.round+' '+g.round+' NOW?',()=>act({advance:{id:g.id,round:g.round}}),()=>!UI.practice&&UI.host===S.our&&live(game())&&game().id===g.id&&game().round===g.round);return;
   case'ACCEPT':{const v=arg?S.invites.find(x=>x.host===shipArg(arg)):S.invites[0];if(!v)return err('NO INVITATIONS');switchHost(v.host);if(await act({join:{host:v.host}}))sys('YOU JOINED '+nameOf(v.host,v.name).toUpperCase()+'\'S ROOM','hi');return}
   case'DISMISS':case'DECLINE':{const v=arg?S.invites.find(x=>x.host===shipArg(arg)):S.invites[0];if(!v)return err('NO INVITATIONS');if(await act({dismiss:{host:v.host}}))sys('INVITATION DECLINED · '+v.host);return}
-  case'RECAP':{const l=g?.logs?.[0];if(!l)return err('NO ROUND HAS CLOSED YET');print(recapLines(g,l),{fanfare:true});return}
+  case'RECAP':{const l=g?.logs?.[0];if(!l)return err('NO ROUND HAS CLOSED YET');print(recapLines(g,l),{fanfare:true,done:placeRoster});return}
   case'POST':return publishRoom();
-  case'CLS':$('log').replaceChildren();return;
+  case'CLS':$('log').replaceChildren(ROSTER);jumpDown();return;
   default:return err('UNKNOWN COMMAND · /HELP');
  }
 }
@@ -760,7 +821,8 @@ function chat(){const p=$('prompt');p.focus();if(!p.value)p.placeholder='MESSAGE
 
 // ---------- rooms and the solo test ----------
 function switchHost(h){UI.picking=false;UI.entry=null;UI.ending=false;UI.finding=null;UI.practice=false;UI.host=h;UI.key=null;sync();if(S.ready&&h!==S.our)act({follow:{host:h}});render()}
-async function startPractice(restart){if(!S.ready)return;UI.picking=false;UI.entry=null;UI.practice=true;UI.key=null;sync();render();if(!S.practice||restart)await act({practice:{bots:5}})}
+// TRAIN always deals a fresh game (the last size unless a number is given); the old one is not shown meanwhile
+async function startPractice(bots){if(!S.ready)return;bots=bots||Math.max(3,Math.min(19,(S.practice?.seats?.length||6)-1));UI.picking=false;UI.entry=null;UI.confirm=null;UI.practice=true;UI.key=null;S.practice=null;sync();render();if(!await act({practice:{bots}}))leavePractice()}
 function leavePractice(){if(!UI.practice)return;UI.practice=false;UI.key=null;sync();render()}
 function nextDay(){const g=game();if(!UI.practice)return err('/NEXT IS FOR '+T.train);if(!live(g))return err('TEST OVER · PRESS NEW');act({'practice-next':{id:g.id,round:g.round}})}
 
@@ -769,23 +831,24 @@ function softKeys(){
  const r=room(),g=game(),own=!UI.practice&&UI.host===S.our,player=Array.isArray(r?.chat),me=self(g),k=[];
  if(UI.picking)return['1 DAY','3 DAYS','1 WEEK',null,'CANCEL'];
  if(UI.ending)return['END NOW',null,null,null,'CANCEL'];
+ if(UI.confirm)return[UI.confirm.word+' NOW',null,null,null,'CANCEL'];
  if(UI.entry==='invite')return['DONE',null,null,null,'HELP'];
  if(UI.entry==='find')return[null,null,null,null,'CANCEL'];
- if(UI.practice)k.push(live(g)?'NEXT':'NEW','RECAP','EXIT');
+ if(UI.practice)k.push(live(g)?'NEXT':'NEW','RECAP','EXIT','WHO');
  else{
   if(S.invites.length&&!(live(g)&&me))k.push('ACCEPT','DECLINE');
-  if(live(g)){if(player)k.push('CHAT');k.push('RECAP');if(own)k.push('RESOLVE','END OP');else if(!me)k.push('HOME','FIND')}
+  if(live(g)){if(player)k.push('CHAT');k.push('RECAP');if(own)k.push('RESOLVE','END OP');else if(!me)k.push('HOME','FIND');k.push('WHO')}
   else if(own&&r?.open)k.push('INVITE','START','CHAT','DISBAND');
   else if(own)k.push('NEW OP','FIND','TRAIN');
-  else if(r?.open&&r.roster?.includes(S.our))k.push('CHAT','LEAVE');
-  else{if(r?.open)k.push('JOIN');k.push('HOME','FIND')}
+  else if(r?.open&&r.roster?.includes(S.our))k.push('CHAT','LEAVE','WHO');
+  else{if(r?.open)k.push('JOIN');k.push('HOME','FIND');if(r?.open&&r.roster?.length)k.push('WHO')}
  }
  const list=k.slice(0,4);while(list.length<4)list.push(null);list.push('HELP');return list;
 }
 // the key you most likely want next is lit
 function litKey(){
  const r=room(),g=game(),own=!UI.practice&&UI.host===S.our;
- if(UI.picking||UI.entry||UI.ending)return null;
+ if(UI.picking||UI.entry||UI.ending||UI.confirm)return null;
  if(S.invites.length&&!UI.practice&&!(live(g)&&self(g)))return'ACCEPT';
  if(UI.practice)return live(g)&&g.mine!=null?'NEXT':!live(g)?'NEW':null;
  if(own&&r?.open&&!live(g)&&r.roster.length>=4)return'START';
@@ -803,7 +866,7 @@ function renderSoft(){
 
 // ---------- the station list: the last block on the tube, kept current ----------
 function renderRoster(){
- const b=$('roster'),r=room(),g=game();b.hidden=!UI.rosterReady||!r;if(b.hidden)return;b.replaceChildren();
+ const b=$('roster'),r=room(),g=game();b.hidden=!UI.rosterReady||!r||(UI.practice&&!g);if(b.hidden)return;b.replaceChildren();
  const head=(l,rt)=>{const h=el('div','rhead');h.append(el('span','',l),el('span','',rt||''));b.append(h)};
  const rows=el('div','rows');
  const row=(cells,cls,click)=>{const e=el(click?'button':'div','row'+(cls?' '+cls:''));if(click){e.type='button';e.onclick=click}for(const c of cells)e.append(el('span','',c));rows.append(e)};
@@ -813,7 +876,7 @@ function renderRoster(){
   for(const s of g.seats){const state=(s.alive?T.alive:T.dead)+(live(g)&&s.sealed?' ■':g.end?.how==='win'&&g.end.who===s.n?' ★':'');
    row([grouped(pointOf(s)),playerName(g,s.n)+(s.n===g.you?' ◂ YOU':''),state],(s.alive?'act':'dead')+(s.n===g.you?' you':''),()=>autoDial(s.n))}
   b.append(rows);
-  b.append(el('div','rnote',live(g)?'■ = VOTE IN · TAP AN '+T.alive+' AGENT TO AUTO-DIAL THEIR NUMBER':g.end?.how==='win'?T.game+' OVER · '+T.win+': '+playerName(g,g.end.who):T.game+' ENDED BY THE HOST'));
+  b.append(el('div','rnote',live(g)?(g.locked&&g.phase!=='final'?'NO MORE REACTIVATIONS · ':'')+'■ = VOTE IN · TAP AN '+T.alive+' AGENT TO AUTO-DIAL THEIR NUMBER':g.end?.how==='win'?T.game+' OVER · '+T.win+': '+playerName(g,g.end.who):T.game+' ENDED BY THE HOST'));
  }else if(r.open){
   const need=Math.max(0,4-r.roster.length),label={sent:'INVITED …',declined:'DECLINED',absent:'NO WOPR'};
   head(T.list+' · '+r.roster.length+' IN · '+(need?need+' MORE NEEDED':'READY TO START'),r.host===S.our?'YOUR ROOM':nameOf(r.host,r.names?.[r.host]).toUpperCase()+'\'S ROOM');
@@ -832,9 +895,11 @@ function renderHint(){
  else if(UI.entry==='invite')h='TYPE A SHIP NAME, THEN ENTER · ONE AT A TIME · PRESS DONE WHEN FINISHED';
  else if(UI.entry==='find')h='TYPE A SHIP NAME, THEN ENTER · SEE IF THEY HAVE A ROOM OPEN';
  else if(UI.ending)h='END THE '+T.game+' FOR EVERY PLAYER? PRESS END NOW · OR CANCEL';
+ else if(UI.confirm)h=UI.confirm.text+' · PRESS '+UI.confirm.word+' NOW · OR CANCEL';
  else if(UI.picking)h='CHOOSE THE ROUND LENGTH BELOW · OR CANCEL';
  else if(UI.finding)h='CHECKING '+UI.finding+' …';
  else if(S.invites.length&&!UI.practice&&!(live(g)&&me)){const v=S.invites[0],n=S.rooms[v.host]?.roster?.length;h='◆ '+nameOf(v.host,v.name).toUpperCase()+' INVITES YOU'+(n?' ('+n+' IN)':'')+' · PRESS ACCEPT OR DECLINE'}
+ else if(UI.practice&&!g)h='DEALING A NEW '+T.train+' …';
  else if(!r)h='ACQUIRING '+UI.host;
  else if(live(g)){
   const left='';
@@ -844,7 +909,7 @@ function renderHint(){
   else if(!g.eligible)h='FINAL ROUND · THE '+T.deadN+' DECIDE WHO SURVIVES'+left;
   else if(g.mine!=null)h=(me.alive?'VOTE LOCKED ON ':'CALL LOCKED ON ')+playerName(g,g.mine)+' · CLEAR TO CHANGE'+(UI.practice?' · PRESS NEXT':left);
   else if(UI.dial)h='PRESS ENTER TO LOCK AGENT NO. '+UI.dial;
-  else h=me.alive?'DIAL AN AGENT NUMBER TO BURN · ENTER LOCKS':'YOU ARE '+T.dead+' · CALL THE NEXT BURN · A RIGHT CALL REACTIVATES YOU';
+  else h=me.alive?'DIAL AN AGENT NUMBER TO BURN · ENTER LOCKS':g.phase==='final'?'FINAL ROUND · YOU DECIDE · DIAL WHO IS BURNED':g.locked?'YOU ARE '+T.dead+' · NO MORE REACTIVATIONS · YOUR CALL BREAKS TIES':'YOU ARE '+T.dead+' · CALL THE NEXT BURN · A RIGHT CALL REACTIVATES YOU';
  }
  else if(g?.end&&!r.open)h=g.end.how==='win'?T.game+' OVER · '+T.win+': '+playerName(g,g.end.who):T.game+' ENDED BY THE HOST'+(UI.host===S.our?' · PRESS NEW OP FOR ANOTHER':'');
  else if(r.open)h=own?(r.roster.length<4?r.roster.length+' OF 4 AGENTS IN · PRESS INVITE TO ADD MORE':'READY · PRESS START'):r.roster.includes(S.our)?'YOU\'RE IN · WAITING FOR THE HOST TO START':'PRESS JOIN TO ENTER THIS ROOM';
@@ -859,6 +924,7 @@ function render(){
  if(UI.tool){renderTool();return}
  if(UI.picking&&startBlock())UI.picking=false;
  if(UI.ending&&!(!UI.practice&&UI.host===S.our&&live(game())))UI.ending=false;
+ if(UI.confirm&&!(UI.confirm.until>Date.now()&&UI.confirm.ok()))UI.confirm=null;
  ingest();ingestInvites();
  const r=room(),g=game(),me=self(g),act=live(g),dead=!!me&&!me.alive,life=UI.holdLife||(me&&(act||g?.end)?(dead?'dead':'alive'):'none');
  $('chassis').dataset.life=life;$('chassis').dataset.dial=act&&me?'on':'off';
@@ -940,8 +1006,8 @@ $('promptForm').addEventListener('submit',e=>{e.preventDefault();unlock();const 
  if(UI.entry==='invite'&&v.trim()[0]!=='/'){if(v.replace(/[~\s]/g,''))invite(v);p.value='~';p.focus();return}
  if(UI.entry==='find'&&v.trim()[0]!=='/'){if(v.replace(/[~\s]/g,''))findShip(v);else endEntry();return}
  p.value='';p.blur();command(v)});
-$('scroll').addEventListener('scroll',()=>{const s=$('scroll');PR.stick=s.scrollHeight-s.scrollTop-s.clientHeight<28;$('more').hidden=PR.stick});
-$('more').onclick=()=>{PR.stick=true;follow()};
+$('scroll').addEventListener('scroll',()=>{const s=$('scroll'),end=s.scrollHeight-s.scrollTop-s.clientHeight<28;if(PR.auto!=null&&Math.abs(s.scrollTop-PR.auto)<2)PR.auto=null;else PR.stick=end;$('more').hidden=end});
+$('more').onclick=jumpDown;
 for(const id of['utcBox','dueBox'])$(id).addEventListener('click',()=>{UI.peek=Date.now();tickClocks()});
 const keepPrompt=()=>{if(document.activeElement===$('prompt'))setTimeout(()=>$('promptForm').scrollIntoView({block:'nearest'}),250)};
 $('prompt').addEventListener('focus',keepPrompt);window.visualViewport?.addEventListener('resize',keepPrompt);
